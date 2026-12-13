@@ -9,6 +9,7 @@
 | `data.py` 和 `prepare_data.py` | 解析数据、物理参考预测及带指纹的验证和测试集。训练批次按种子在线生成 |
 | `experiment.py`、`evaluate.py`、`diagnose.py` | 训练与评估、独立重测、逐事件状态诊断 |
 | [video/](../src/intuitive_physics/video/) | `scenes.py` 生成合成画面，`train.py` 定义视觉模型与两桌实验，`history.py` 构造三桌配对历史，`fit.py` 训练 |
+| `video/motion.py` 和 `video/motion_report.py` | 运动线索干预、记忆重置与配对分析。[演示与复现](motion.md) |
 | `runs.py`、`summarize.py` 和 `video/report.py` | 运行记录、解析汇总、视频汇总。各实验按自身的场景模板配对 |
 | [tests/](../tests/) | 物理标签、数据隔离、更新器、配对统计和工作流测试 |
 

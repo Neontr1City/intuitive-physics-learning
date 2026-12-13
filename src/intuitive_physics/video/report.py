@@ -72,12 +72,12 @@ def load(folder, key, fn, reference):
     return {m: np.stack([r[m] for r in rows]) for m in rows[0]}
 
 
-def compare(a, b):
+def compare(a, b, *, batches=40):
     delta = a - b
     rng = np.random.default_rng(71021)
     seeds, scenes = delta.shape
     samples = []
-    for _ in range(40):
+    for _ in range(batches):
         x = delta[rng.integers(seeds, size=(50, seeds))].mean(1)
         samples.extend(
             np.take_along_axis(x, rng.integers(scenes, size=x.shape), 1).mean(1)
