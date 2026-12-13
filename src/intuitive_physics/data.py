@@ -1,6 +1,9 @@
 """Analytic events. SI units; hidden parameters stay outside model features."""
 
-from dataclasses import dataclass
+import hashlib
+import json
+from dataclasses import dataclass, fields
+from pathlib import Path
 
 import numpy as np
 
@@ -9,6 +12,8 @@ MU = (0.1, 0.5)
 E = (0.2, 0.9)
 PREFIXES = (0, 1, 2, 4, 8)
 TASKS = ("slide", "collision_slide", "rebound")
+CONDITIONS = ("high", "low")
+GENERATOR_VERSION = "analytic-v1"
 
 
 def outcome(task, speed, threshold, mu, restitution):
@@ -87,6 +92,164 @@ def generate(seed, n, per_task=24, condition="high"):
         qs,
         thresholds,
     )
+
+
+def dataset(split, n, per_task, condition):
+    """Assemble the original matched 64-environment context groups."""
+    groups = [
+        generate([split, i], min(64, n - i), per_task, condition)
+        for i in range(0, n, 64)
+    ]
+    return Episodes(
+        **{
+            f.name: np.concatenate([getattr(d, f.name) for d in groups])
+            for f in fields(Episodes)
+        }
+    )
+
+
+def validate_episodes(data):
+    """Validate serialized data at the boundary used by grouped evaluation."""
+    n = len(data.mu)
+    if data.query.ndim != 4 or n < 64 or n % 64:
+        raise ValueError("Data must contain complete 64-environment groups")
+    per_task = data.query.shape[2]
+    shapes = {
+        "context": (n, 8, 5),
+        "feedback": (n, 8),
+        "query": (n, 3, per_task, 5),
+        "labels": (n, 3, per_task),
+        "mu": (n,),
+        "restitution": (n,),
+        "context_q": (n, 8),
+        "query_speed": (n, 3, per_task),
+        "query_threshold": (n, 3, per_task),
+    }
+    for name, shape in shapes.items():
+        array = getattr(data, name)
+        if (
+            per_task < 1
+            or array.shape != shape
+            or not np.issubdtype(array.dtype, np.number)
+            or not np.isfinite(array).all()
+        ):
+            raise ValueError(f"Invalid data array: {name}")
+    for name in ("feedback", "labels"):
+        if not np.isin(getattr(data, name), [0, 1]).all():
+            raise ValueError(f"Expected binary {name}")
+    contexts = data.context.reshape(-1, 64, 8, 5)
+    if not (contexts == contexts[:, :1]).all():
+        raise ValueError("Feedback shuffling requires shared context templates")
+
+
+def data_fingerprint(data):
+    """Hash named array contents, shapes and dtypes, not ZIP timestamps."""
+    digest = hashlib.sha256()
+    for field in fields(Episodes):
+        array = np.ascontiguousarray(getattr(data, field.name))
+        header = json.dumps([field.name, array.dtype.str, array.shape])
+        digest.update(header.encode("utf-8") + b"\n")
+        digest.update(array.tobytes())
+    return digest.hexdigest()
+
+
+def save_episodes(path, data):
+    validate_episodes(data)
+    with Path(path).open("xb") as stream:
+        np.savez_compressed(
+            stream, **{f.name: getattr(data, f.name) for f in fields(Episodes)}
+        )
+
+
+def load_episodes(path):
+    with np.load(path, allow_pickle=False) as arrays:
+        if set(arrays.files) != {f.name for f in fields(Episodes)}:
+            raise ValueError(f"Unexpected dataset fields: {path}")
+        data = Episodes(**dict(arrays))
+    validate_episodes(data)
+    return data
+
+
+def validate_paired_conditions(pair):
+    for name in (
+        "mu",
+        "restitution",
+        "query",
+        "labels",
+        "query_speed",
+        "query_threshold",
+    ):
+        if not np.array_equal(getattr(pair["high"], name), getattr(pair["low"], name)):
+            raise ValueError(f"High/low data are not paired: {name}")
+
+
+def prepare_dataset(config, output):
+    """Write an immutable validation/test bundle using the existing generator."""
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=False)
+    manifest = {
+        "format_version": 1,
+        "generator_version": GENERATOR_VERSION,
+        "generator_source_sha256": hashlib.sha256(
+            Path(__file__).read_bytes()
+        ).hexdigest(),
+        "purpose": config.purpose,
+        "validation_split": 20,
+        "test_split": config.test_split,
+        "validation_episodes": config.validation_episodes,
+        "episodes": config.episodes,
+        "per_task": config.per_task,
+        "datasets": {},
+    }
+    for role, split, n in (
+        ("validation", 20, config.validation_episodes),
+        ("test", config.test_split, config.episodes),
+    ):
+        for condition in CONDITIONS:
+            name = f"{role}_{condition}"
+            data = dataset(split, n, config.per_task, condition)
+            save_episodes(output / f"{name}.npz", data)
+            manifest["datasets"][name] = {"content_sha256": data_fingerprint(data)}
+    (output / "manifest.json").write_text(
+        json.dumps(manifest, indent=2), encoding="utf-8"
+    )
+    return manifest
+
+
+def load_dataset_bundle(path, expected=None):
+    path = Path(path)
+    manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
+    if manifest["format_version"] != 1:
+        raise ValueError("Unsupported dataset format")
+    if manifest["validation_split"] != 20 or (
+        type(manifest["test_split"]) is not int
+        or manifest["test_split"] < 0
+        or manifest["test_split"] in (10, 20)
+    ):
+        raise ValueError("Invalid training/validation/test split separation")
+    if manifest["purpose"] not in ("research", "engineering"):
+        raise ValueError("Invalid dataset purpose")
+    if expected is not None:
+        for name in ("validation_episodes", "episodes", "per_task", "test_split"):
+            if manifest[name] != getattr(expected, name):
+                raise ValueError(f"Dataset/config mismatch: {name}")
+    loaded = {}
+    for role, size in (("validation", "validation_episodes"), ("test", "episodes")):
+        pair = {}
+        for condition in CONDITIONS:
+            name = f"{role}_{condition}"
+            data = load_episodes(path / f"{name}.npz")
+            if data_fingerprint(data) != manifest["datasets"][name]["content_sha256"]:
+                raise ValueError(f"Dataset fingerprint mismatch: {name}")
+            if (
+                len(data.mu) != manifest[size]
+                or data.query.shape[2] != manifest["per_task"]
+            ):
+                raise ValueError(f"Dataset/manifest size mismatch: {name}")
+            pair[condition] = data
+        validate_paired_conditions(pair)
+        loaded[role] = pair
+    return loaded["validation"], loaded["test"], manifest
 
 
 def oracle_predictions(data, quadrature=256):

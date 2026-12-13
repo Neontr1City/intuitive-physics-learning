@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_original_defaults_and_explicit_overrides():
     assert asdict(load_config()) == asdict(RunConfig())
+    assert RunConfig(["node"]).models == ["node"]
     args = parse_args(
         [
             "--config",
@@ -58,9 +59,47 @@ def test_invalid_protocol_or_overwriting_runs_rejected(overrides):
         load_config(overrides=overrides)
 
 
-def test_smoke_and_comparison_select_all_models():
+def test_local_check_configuration():
+    config = load_config(ROOT / "configs/local_check.toml")
+    assert config.purpose == "engineering"
+    assert config.models == ["gru", "node", "euler"]
+    assert config.seeds == [0, 1]
+    assert (config.steps, config.batch_size, config.per_task) == (100, 64, 24)
+    assert (config.validation_episodes, config.episodes, config.test_split) == (
+        128,
+        256,
+        30,
+    )
+
+
+def test_smoke_and_comparison_select_baseline_models():
     smoke = load_config(ROOT / "configs/smoke.toml")
     comparison = load_config(ROOT / "configs/first_version.toml")
     assert smoke.models == comparison.models == ["gru", "node", "euler"]
     assert smoke.steps == 2
     assert comparison.steps == 3000
+
+
+@pytest.mark.parametrize(
+    "filename, models",
+    [
+        ("gated_pilot.toml", ["gated_node", "gated_euler"]),
+        ("node_controls.toml", ["half_node", "constant_node"]),
+        ("node_capacity.toml", ["additive_node"]),
+    ],
+)
+def test_development_pilots_keep_the_formal_protocol(filename, models):
+    pilot = load_config(ROOT / "configs" / filename)
+    formal = load_config(ROOT / "configs/first_version.toml")
+    assert asdict(pilot) == {**asdict(formal), "models": models, "seeds": [0, 1]}
+
+
+def test_node_confirmation_adds_only_missing_seeds_and_changes_test_split():
+    confirmation = load_config(ROOT / "configs/node_confirmation.toml")
+    formal = load_config(ROOT / "configs/first_version.toml")
+    assert asdict(confirmation) == {
+        **asdict(formal),
+        "models": ["gated_node", "additive_node"],
+        "seeds": [2, 3, 4],
+        "test_split": 32,
+    }

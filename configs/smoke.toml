@@ -1,4 +1,5 @@
 # Engineering check only; these two training steps cannot support research conclusions.
+purpose = "engineering"
 models = ["gru", "node", "euler"]
 seeds = [0]
 threads = 2

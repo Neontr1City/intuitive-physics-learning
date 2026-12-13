@@ -4,6 +4,7 @@ import torch
 
 from intuitive_physics.data import G, generate, oracle_predictions, outcome
 from intuitive_physics.experiment import dataset, shuffle_feedback, tensors
+from intuitive_physics.models import MODEL_KINDS
 from intuitive_physics.models.learner import Learner
 
 
@@ -49,7 +50,7 @@ def test_feedback_shuffle_matches_event_inputs():
         assert torch.equal(x[start], x[start + 63])
 
 
-@pytest.mark.parametrize("kind", ["gru", "node", "euler"])
+@pytest.mark.parametrize("kind", MODEL_KINDS)
 def test_query_isolation_reset_freeze_and_gradients(kind):
     torch.manual_seed(1)
     model = Learner(kind)

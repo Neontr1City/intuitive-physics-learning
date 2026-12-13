@@ -5,6 +5,8 @@ import tomllib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from .models import MODEL_KINDS
+
 
 @dataclass
 class RunConfig:
@@ -23,6 +25,7 @@ class RunConfig:
     episodes: int = 1024
     validation_episodes: int = 256
     test_split: int = 30
+    purpose: str = "research"
 
 
 SECTIONS = {
@@ -50,7 +53,7 @@ def load_config(path=None, overrides=None):
     if path is not None:
         document = tomllib.loads(Path(path).read_text(encoding="utf-8"))
         for key, value in document.items():
-            if key in ("models", "seeds", "threads"):
+            if key in ("models", "seeds", "threads", "purpose"):
                 values[key] = value
             elif key in SECTIONS and isinstance(value, dict):
                 for name, setting in value.items():
@@ -69,6 +72,8 @@ def load_config(path=None, overrides=None):
 
 
 def validate(config):
+    if config.purpose not in ("research", "engineering"):
+        raise ValueError("purpose must be research or engineering")
     for name in (
         "threads",
         "state_dim",
@@ -98,9 +103,9 @@ def validate(config):
     if (
         not isinstance(config.models, list)
         or not config.models
-        or any(m not in ("gru", "node", "euler") for m in config.models)
+        or any(m not in MODEL_KINDS for m in config.models)
     ):
-        raise ValueError("models must be a nonempty list of gru, node, euler")
+        raise ValueError(f"models must be a nonempty list drawn from {MODEL_KINDS}")
     if (
         not isinstance(config.seeds, list)
         or not config.seeds

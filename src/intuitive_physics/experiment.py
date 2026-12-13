@@ -2,13 +2,10 @@
 
 import argparse
 import copy
-import hashlib
 import json
-import platform
 import shutil
-import subprocess
 import time
-from dataclasses import asdict, fields
+from dataclasses import asdict
 from pathlib import Path
 
 import matplotlib
@@ -20,21 +17,23 @@ import torch
 from torch.nn import functional as F
 
 from .config import load_config
-from .data import PREFIXES, TASKS, Episodes, generate, oracle_predictions
+from .data import (
+    CONDITIONS,
+    PREFIXES,
+    TASKS,
+    data_fingerprint,
+    dataset,
+    generate,
+    load_dataset_bundle,
+    oracle_predictions,
+    save_episodes,
+)
+from .models import MODEL_KINDS
 from .models.learner import Learner
+from .models.node import NODEUpdate
+from .runs import parse_run_key, snapshot_runtime, write_json
 
-
-def dataset(split, n, per_task, condition):
-    groups = [
-        generate([split, i], min(64, n - i), per_task, condition)
-        for i in range(0, n, 64)
-    ]
-    return Episodes(
-        **{
-            f.name: np.concatenate([getattr(d, f.name) for d in groups])
-            for f in fields(Episodes)
-        }
-    )
+FEEDBACK_MODES = ("correct", "frozen", "shuffled")
 
 
 def tensors(data):
@@ -79,8 +78,25 @@ def interval(values):
     return [float(values.mean()), *np.quantile(estimates, [0.025, 0.975]).tolist()]
 
 
-def write_json(path, obj):
-    path.write_text(json.dumps(obj, indent=2, ensure_ascii=False), encoding="utf-8")
+def initialize_test_report(test, output, purpose):
+    """Save the actual test arrays and the physics-informed reference results."""
+    report = {"oracle": {}, "runs": {}, "diagnostics": {}, "purpose": purpose}
+    for condition, data in test.items():
+        save_episodes(output / f"test_{condition}.npz", data)
+        p = oracle_predictions(data)
+        scores = episode_scores(p, data.labels)
+        report["oracle"][condition] = {
+            "brier": scores.mean(0).tolist(),
+            "gain": {
+                name: interval(scores[:, 0, t] - scores[:, -1, t])
+                for t, name in enumerate(TASKS)
+            },
+        }
+        report["diagnostics"][condition] = {
+            "positive_fraction": data.labels.mean((0, 2)).tolist(),
+            "mu_e_correlation": float(np.corrcoef(data.mu, data.restitution)[0, 1]),
+        }
+    return report
 
 
 def train(kind, seed, args, validation, out):
@@ -149,6 +165,12 @@ def train(kind, seed, args, validation, out):
         "best_step": best_step,
         "validation_bce": best_loss,
         "update_evaluations_per_event": model.update.evaluations_per_event,
+        "gate_evaluations_per_event": getattr(
+            model.update, "gate_evaluations_per_event", 0
+        ),
+        "additive_evaluations_per_event": getattr(
+            model.update, "additive_evaluations_per_event", 0
+        ),
         "history": history,
     }
     return model, info
@@ -156,7 +178,7 @@ def train(kind, seed, args, validation, out):
 
 def evaluate(model, data, stem, out):
     arrays, summary = {}, {}
-    for mode in ("correct", "frozen", "shuffled"):
+    for mode in FEEDBACK_MODES:
         p = predict(model, data, mode)
         arrays[mode] = episode_scores(p, data.labels)
         summary[mode] = {
@@ -172,7 +194,7 @@ def evaluate(model, data, stem, out):
                 arrays["shuffled"][:, -1, task] - arrays["correct"][:, -1, task]
             ),
         }
-    if model.kind == "node":
+    if isinstance(model.update, NODEUpdate):
         original_substeps = model.substeps
         try:
             model.substeps = original_substeps * 2
@@ -189,19 +211,22 @@ def evaluate(model, data, stem, out):
 
 
 def plot_results(report, out):
-    fig, axes = plt.subplots(2, 3, figsize=(13, 7), sharex=True)
-    for row, condition in enumerate(("high", "low")):
+    by_model = {}
+    for key, run in report["runs"].items():
+        kind, _ = parse_run_key(key)
+        by_model.setdefault(kind, []).append(run)
+    fig, axes = plt.subplots(2, 3, figsize=(13, 7), sharex=True, layout="constrained")
+    for row, condition in enumerate(CONDITIONS):
         for task, name in enumerate(TASKS):
             ax = axes[row, task]
             oracle = np.array(report["oracle"][condition]["brier"])
             ax.plot(
                 PREFIXES, oracle[:, task], "k--", label="physics-informed reference"
             )
-            for kind in sorted({run.split("_")[0] for run in report["runs"]}):
+            for kind, runs in sorted(by_model.items()):
                 curves = [
                     np.array(run[condition]["correct"]["brier"])[:, task]
-                    for key, run in report["runs"].items()
-                    if key.startswith(kind + "_")
+                    for run in runs
                 ]
                 curves = np.array(curves)
                 ax.plot(PREFIXES, curves.mean(0), marker="o", label=kind)
@@ -211,10 +236,20 @@ def plot_results(report, out):
                 xlabel="Observations",
                 ylabel="Brier score",
             )
-            ax.legend(fontsize=8)
-            ax.set_ylim(0, 0.25)
-    fig.tight_layout()
+            ax.set_xticks(PREFIXES)
+            ax.set_ylim(bottom=0)
+    purpose = report.get("purpose", "unspecified")
+    fig.suptitle(
+        f"Learning curves | {purpose}\n"
+        "Shading: min-max across training seeds (not confidence intervals)",
+        fontsize=12,
+    )
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(
+        handles, labels, loc="outside lower center", ncols=4, fontsize=8, frameon=False
+    )
     fig.savefig(out / "learning_curves.png", dpi=160)
+    fig.savefig(out / "learning_curves.pdf")
     plt.close(fig)
 
 
@@ -223,13 +258,15 @@ def parse_args(argv=None):
         description=__doc__, argument_default=argparse.SUPPRESS
     )
     parser.add_argument("--config", type=Path)
+    parser.add_argument("--data-dir", type=Path)
+    parser.add_argument("--purpose", choices=["research", "engineering"])
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Print resolved configuration without running",
     )
-    parser.add_argument("--models", nargs="+", choices=["gru", "node", "euler"])
+    parser.add_argument("--models", nargs="+", choices=MODEL_KINDS)
     parser.add_argument("--seeds", nargs="+", type=int)
     for name in (
         "steps",
@@ -249,6 +286,7 @@ def parse_args(argv=None):
     parser.add_argument("--gradient-clip", type=float)
     supplied = vars(parser.parse_args(argv))
     path = supplied.pop("config", None)
+    data_dir = supplied.pop("data_dir", None)
     output = supplied.pop("output")
     dry_run = supplied.pop("dry_run", False)
     try:
@@ -259,77 +297,46 @@ def parse_args(argv=None):
         **asdict(resolved),
         output=output,
         config_path=str(path.resolve()) if path else None,
+        data_dir=str(data_dir.resolve()) if data_dir else None,
         dry_run=dry_run,
     )
 
 
-def main():
-    args = parse_args()
+def main(argv=None):
+    args = parse_args(argv)
     if args.dry_run:
         print(json.dumps(vars(args) | {"output": str(args.output)}, indent=2))
         return
-    args.output.mkdir(parents=True, exist_ok=False)
     torch.set_num_threads(args.threads)
     torch.use_deterministic_algorithms(True)
-    root = Path(__file__).resolve().parents[2]
-    snapshot = args.output / "source"
-    snapshot.mkdir()
-    hashes = {}
-    package = Path(__file__).parent
-    for source in [*package.rglob("*.py"), root / "pyproject.toml", root / "uv.lock"]:
-        relative = (
-            source.relative_to(package)
-            if source.is_relative_to(package)
-            else Path(source.name)
-        )
-        destination = snapshot / relative
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, destination)
-        hashes[relative.as_posix()] = hashlib.sha256(source.read_bytes()).hexdigest()
+    manifest = None
+    if args.data_dir:
+        validation, test, manifest = load_dataset_bundle(args.data_dir, expected=args)
+        if manifest["purpose"] == "engineering":
+            args.purpose = "engineering"
+    else:
+        validation = {
+            c: dataset(20, args.validation_episodes, args.per_task, c)
+            for c in CONDITIONS
+        }
+        test = {
+            c: dataset(args.test_split, args.episodes, args.per_task, c)
+            for c in CONDITIONS
+        }
+    args.output.mkdir(parents=True, exist_ok=False)
+    runtime = snapshot_runtime(args.output)
     if args.config_path:
         shutil.copy2(args.config_path, args.output / "requested_config.toml")
     config = vars(args) | {
         "output": str(args.output),
-        "torch": torch.__version__,
-        "numpy": np.__version__,
-        "python": platform.python_version(),
-        "platform": platform.platform(),
-        "source_sha256": hashes,
-        "base_commit": subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=root, text=True
-        ).strip(),
-        "git_status": subprocess.check_output(
-            ["git", "status", "--short"], cwd=root, text=True
-        ),
+        **runtime,
+        "run_mode": "training",
+        "test_fingerprints": {c: data_fingerprint(d) for c, d in test.items()},
     }
     write_json(args.output / "config.json", config)
-    validation = {
-        c: dataset(20, args.validation_episodes, args.per_task, c)
-        for c in ("high", "low")
-    }
-    test = {
-        c: dataset(args.test_split, args.episodes, args.per_task, c)
-        for c in ("high", "low")
-    }
-    report = {"oracle": {}, "runs": {}, "diagnostics": {}}
-    for condition, data in test.items():
-        np.savez_compressed(
-            args.output / f"test_{condition}.npz",
-            **{f.name: getattr(data, f.name) for f in fields(Episodes)},
-        )
-        p = oracle_predictions(data)
-        scores = episode_scores(p, data.labels)
-        report["oracle"][condition] = {
-            "brier": scores.mean(0).tolist(),
-            "gain": {
-                name: interval(scores[:, 0, t] - scores[:, -1, t])
-                for t, name in enumerate(TASKS)
-            },
-        }
-        report["diagnostics"][condition] = {
-            "positive_fraction": data.labels.mean((0, 2)).tolist(),
-            "mu_e_correlation": float(np.corrcoef(data.mu, data.restitution)[0, 1]),
-        }
+    if manifest is not None:
+        write_json(args.output / "data_manifest.json", manifest)
+    report = initialize_test_report(test, args.output, args.purpose)
     write_json(args.output / "results.json", report)
     for kind in args.models:
         for seed in args.seeds:

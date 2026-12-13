@@ -4,15 +4,16 @@ import torch
 from torch import nn
 
 from ..data import PREFIXES
+from . import MODEL_KINDS
 from .euler import EulerUpdate
 from .gru import GRUUpdate
-from .node import NODEUpdate
+from .node import AdditiveNODEUpdate, NODEUpdate
 
 
 class Learner(nn.Module):
     def __init__(self, kind="gru", state_dim=32, *, node_substeps=1, euler_substeps=4):
         super().__init__()
-        if kind not in ("gru", "node", "euler"):
+        if kind not in MODEL_KINDS:
             raise ValueError(kind)
         self.kind = kind
         self.state_dim = state_dim
@@ -28,10 +29,20 @@ class Learner(nn.Module):
         )
         if kind == "gru":
             self.update = GRUUpdate(state_dim)
-        elif kind == "node":
-            self.update = NODEUpdate(state_dim, node_substeps)
+        elif kind == "additive_node":
+            self.update = AdditiveNODEUpdate(state_dim, node_substeps)
+        elif kind in ("node", "gated_node", "half_node", "constant_node"):
+            self.update = NODEUpdate(
+                state_dim,
+                node_substeps,
+                gated=kind == "gated_node",
+                fixed_scale=0.5 if kind == "half_node" else 1.0,
+                constant_gate=kind == "constant_node",
+            )
         else:
-            self.update = EulerUpdate(state_dim, euler_substeps)
+            self.update = EulerUpdate(
+                state_dim, euler_substeps, gated=kind == "gated_euler"
+            )
 
     @property
     def substeps(self):
