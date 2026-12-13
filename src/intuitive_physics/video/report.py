@@ -1,13 +1,11 @@
 """Aggregate paired surfaces and permutations within each launch template."""
 
 import csv
-from pathlib import Path
 
 import numpy as np
-from history import HISTORY_MODES, TRAIN_ARMS
-from train import DEST, MODES
 
-OUTPUT = Path("docs/video")
+from .history import TRAIN_ARMS
+
 SEEDS = range(1, 6)
 
 
@@ -32,6 +30,7 @@ def scores(d):
             out[f"{name}_acc{i}"] = x
         if name + "_gate" in d:
             out[name + "_gate1"] = align(d[name + "_gate"])[:, :, 0].mean(1)
+    out["switch_cost"] = out["switch_brier"] - out["stable_brier"]
     if "switch_gate1" in out:
         np.testing.assert_allclose(out["switch_gate1"], out["fake_gate1"])
         out["gate_delta"] = out["switch_gate1"] - out["stable_gate1"]
@@ -42,7 +41,7 @@ def history_scores(d):
     # PERMS lists (A,B,C) lexicographically. Swap B and C within each pair.
     b = d["label"][:, :, 0]
     mask = b != b[:, [1, 0, 3, 2, 5, 4]]
-    assert set(mask.sum(1)) == {0, 4}
+    assert np.isin(mask.sum(1), [0, 4]).all() and mask.any()
     out = {}
     for name in ("back", "new"):
         p = d[name]
@@ -53,13 +52,22 @@ def history_scores(d):
         for i, x in enumerate(acc.T, 1):
             out[f"{name}_acc{i}"] = x
     out["gap"] = out["back_acc"] - out["new_acc"]
+    out["history_brier_gain"] = out["new_brier"] - out["back_brier"]
     return out
 
 
-def load(key, fn):
+def load(folder, key, fn, reference):
     rows = []
     for seed in SEEDS:
-        with np.load(DEST / f"{key}_{seed}.npz") as d:
+        with np.load(folder / f"{key}_{seed}.npz") as d:
+            # Pair the same test templates across models, seeds and training arms.
+            for name in d.files:
+                if name in ("cuts", "diagnostic", "label") or name.endswith("_label"):
+                    value = d[name]
+                    if name not in reference:
+                        reference[name] = value
+                    elif not np.array_equal(reference[name], value):
+                        raise ValueError(f"Unpaired {name} in {key}, seed {seed}")
             rows.append(fn(d))
     return {m: np.stack([r[m] for r in rows]) for m in rows[0]}
 
@@ -82,8 +90,8 @@ def compare(a, b):
     }
 
 
-def save(name, rows):
-    with (OUTPUT / f"{name}.csv").open("w", newline="", encoding="utf8") as f:
+def save(output, name, rows):
+    with (output / f"{name}.csv").open("x", newline="", encoding="utf8") as f:
         writer = csv.DictWriter(
             f,
             fieldnames=list(dict.fromkeys(k for r in rows for k in r)),
@@ -93,8 +101,7 @@ def save(name, rows):
         writer.writerows(rows)
 
 
-def report(name, models, ref, fn):
-    data = {k: load(k, fn) for k in models}
+def report(output, name, data, ref):
     rows = []
     contrasts = []
     for k, metrics in data.items():
@@ -114,21 +121,35 @@ def report(name, models, ref, fn):
                 contrasts.append(
                     dict(model=ref, control=k, metric=m, **compare(data[ref][m], v))
                 )
-            if m in ("gap", "gate_delta"):
+            if m in ("gap", "gate_delta", "history_brier_gain"):
                 contrasts.append(
                     dict(model=k, control="zero", metric=m, **compare(v, 0))
                 )
-    save(name, rows)
-    save(name + "_contrasts", contrasts)
+    save(output, name, rows)
+    if contrasts:
+        save(output, name + "_contrasts", contrasts)
 
 
-if __name__ == "__main__":
-    OUTPUT.mkdir(parents=True, exist_ok=True)
-    report("video", MODES, "gated_node", scores)
+def summarize(folder, output, study, modes):
+    reference = {}
+    output.mkdir(parents=True, exist_ok=False)
+    if study == "switch":
+        data = {m: load(folder, m, scores, reference) for m in modes}
+        report(output, "video", data, "gated_node")
+        return
+    by_arm = {}
     for arm in TRAIN_ARMS:
-        report(
-            arm,
-            [f"{m}_{arm}" for m in HISTORY_MODES],
-            f"gated_node_{arm}",
-            history_scores,
-        )
+        data = {
+            f"{m}_{arm}": load(folder, f"{m}_{arm}", history_scores, reference)
+            for m in modes
+        }
+        report(output, arm, data, f"gated_node_{arm}")
+        by_arm[arm] = data
+    # Contrast the two training schedules on identical test histories.
+    rows = []
+    for mode in modes:
+        for metric in ("gap", "history_brier_gain"):
+            a = by_arm["return"][f"{mode}_return"][metric]
+            b = by_arm["novel"][f"{mode}_novel"][metric]
+            rows.append(dict(model=mode, metric=metric, **compare(a, b)))
+    save(output, "return_minus_novel", rows)

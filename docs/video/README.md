@@ -1,6 +1,8 @@
 # 视频中的动态门控与旧经验
 
-我们把 [Dynamic-Gating 的更新模块](../../src/intuitive_physics/models/learner.py)接到滑行视频上。每段 5 帧灰度图，按列池化成 160 个数，再用前馈网络编码成 24 维向量。模型看完每段后，结合记忆和碰撞前画面，预测被撞的小球能否越线。测试时没有越线反馈、摩擦标签或换桌提示。模型参数保持固定，门控调节记忆各维度的变化速率。
+本页保留原实验报告和 CSV。[阶段报告](../progress.md)另列锁定环境中的复核与新增配对分析。
+
+我们把[解析实验的更新模块](../../src/intuitive_physics/models/learner.py)接到合成滑行视频上。每段 5 帧灰度图，按列池化成 160 个数，再用前馈网络编码成 24 维向量。模型看完每段后，结合记忆和碰撞前画面，预测被撞的小球能否越线。测试时没有越线反馈、摩擦标签或换桌提示。模型参数保持固定，动态门控模型调节记忆各维度的变化速率。
 
 ## 换桌后能否更快适应？
 
@@ -41,15 +43,7 @@
 
 ## 复现
 
-在项目根目录执行以下命令。内存有限时可将并行进程数改为 1。原始预测写到 runs/video，汇总表写到 docs/video。重复运行会覆盖同名结果。
-
-```bash
-uv sync --locked
-uv run python experiments/video/train.py --jobs 5
-uv run python experiments/video/history.py --jobs 5
-uv run python experiments/video/report.py
-uv run python -m pytest -q tests experiments/video/test_video.py
-```
+运行命令见[复现说明](../reproduce.md)。以下为原实验环境和统计口径。
 
 本轮训练使用 Python 3.12.14、PyTorch 2.15.0 CPU 和 NumPy 2.3.5，仓库锁定版 NumPy 为 2.5.4。每种设置训练 5 个种子（1 至 5），每个进程单线程，Adam 学习率 0.002，批大小 256，训练 32 轮。两桌和三桌分别训练，合计 70 次。控制模型间的数据、批次顺序以及视觉编码层和预测层的初始化。
 

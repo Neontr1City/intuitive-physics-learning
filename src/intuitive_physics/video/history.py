@@ -1,16 +1,15 @@
 """Matched three-surface histories. No identity or switch cue is provided."""
 
-import argparse
-from concurrent.futures import ProcessPoolExecutor
 from itertools import combinations, permutations
 
 import numpy as np
 import torch
-from scenes import STEPS, collision_query, features, render
-from train import DEST, VideoMemory, fit
+
+from .fit import fit
+from .scenes import STEPS, collision_query, features, render
+from .train import VideoMemory
 
 PERMS = np.array(list(permutations(range(3))))
-ARMS = ("one", "novel", "half", "return", "independent")
 
 
 def bank(n, seed, speed="normal", noise=0.55, independent=False):
@@ -100,13 +99,13 @@ def matched(n, seed):
     return back, new
 
 
-def worker(seed):
+def worker(seed, modes, dest):
     torch.set_num_threads(1)
     back, new = matched(1400, 45101)
     base = bank(1050, 22000 + seed)
     for arm in TRAIN_ARMS:
         data = sequence(base, schedule(1050, 21000 + seed, arm))
-        for mode in HISTORY_MODES:
+        for mode in modes:
             torch.manual_seed(seed)
             model = fit(seed, data, VideoMemory(mode))
             out = {"label": back[2][:, 5:].numpy().reshape(-1, 6, 3)}
@@ -115,14 +114,5 @@ def worker(seed):
                     out[name] = (
                         model(h, q)[0][:, 5:].sigmoid().numpy().reshape(-1, 6, 3)
                     )
-            np.savez_compressed(DEST / f"{mode}_{arm}_{seed}.npz", **out)
+            np.savez_compressed(dest / f"{mode}_{arm}_{seed}.npz", **out)
             print(mode, arm, seed, flush=True)
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--jobs", type=int, default=1)
-    args = parser.parse_args()
-    DEST.mkdir(exist_ok=True, parents=True)
-    with ProcessPoolExecutor(max_workers=args.jobs) as pool:
-        list(pool.map(worker, range(1, 6)))

@@ -31,4 +31,4 @@
 
 55 项测试、Ruff、格式检查通过。6 个配对基线的 36 个评分数组，以及 4 个新模型的 24 个评分数组，独立重测最大差异均为 0；全部旧权重保留。新增训练耗时 667.96 秒；包括初始诊断、基线重测、新模型重测及汇总的计算流程约 12.87 分钟，不含开发与报告整理。
 
-训练配置见 [gated_pilot.toml](../configs/gated_pilot.toml)，[门控更新与诊断](../README.md#门控更新与诊断)列出了数据准备、训练和评估命令。后续的[静态速率对照](node-controls-experiment.md)检验固定缩放或常数门控能否复现上述收益。
+训练配置见 [gated_pilot.toml](../configs/gated_pilot.toml)，[复现说明](reproduce.md)列出了数据准备、训练和评估命令。后续的[静态速率对照](node-controls-experiment.md)检验固定缩放或常数门控能否复现上述收益。

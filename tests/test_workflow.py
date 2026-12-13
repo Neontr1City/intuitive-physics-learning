@@ -87,16 +87,20 @@ def test_legacy_checkpoint_and_evaluation_do_not_change_weights(kind, tmp_path):
     torch.manual_seed(11)
     original = Learner(kind)
     path = tmp_path / f"{kind}_0.pt"
-    torch.save(
-        {
-            "kind": kind,
-            "model_config": {"state_dim": 32, "node_substeps": 1, "euler_substeps": 4},
-            "state_dict": original.state_dict(),
-            "seed": 0,
-            "best_step": 2,
-        },
-        path,
-    )
+    checkpoint = {
+        "kind": kind,
+        "state_dict": original.state_dict(),
+        "seed": 0,
+        "best_step": 2,
+    }
+    # The three original models were saved before dimensions were configurable.
+    if kind not in ("gru", "node", "euler"):
+        checkpoint["model_config"] = {
+            "state_dim": 32,
+            "node_substeps": 1,
+            "euler_substeps": 4,
+        }
+    torch.save(checkpoint, path)
     file_hash = hashlib.sha256(path.read_bytes()).hexdigest()
     with pytest.raises(ValueError, match="Checkpoint identity mismatch"):
         evaluation_cli.load_checkpoint(path, expected_key=f"{kind}_1")

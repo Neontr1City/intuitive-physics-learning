@@ -104,7 +104,7 @@ def load_checkpoint(path, *, expected_key=None):
         and expected_key != f"{checkpoint['kind']}_{checkpoint['seed']}"
     ):
         raise ValueError(f"Checkpoint identity mismatch: {expected_key}")
-    model = Learner(checkpoint["kind"], **checkpoint["model_config"])
+    model = Learner(checkpoint["kind"], **checkpoint.get("model_config", {}))
     model.load_state_dict(checkpoint["state_dict"])
     model.eval()
     return model, checkpoint

@@ -64,4 +64,4 @@
 汇总全流程 1375.03 秒（22.92 分钟）。自动测试和后续分析绘图另计。
 旧模型耗时沿用原记录，不是本轮公平的速度基准。
 
-训练配置见 [node_controls.toml](../configs/node_controls.toml)，复现命令见 [README](../README.md#静态速率对照)。
+训练配置见 [node_controls.toml](../configs/node_controls.toml)，复现命令见 [复现说明](reproduce.md)。

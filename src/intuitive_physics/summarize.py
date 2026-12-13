@@ -242,7 +242,7 @@ def build_summary(merged, scores):
     comparisons = []
     metrics = []
     lines = [
-        "First analytic experiment",
+        "Analytic feedback experiment",
         f"Purpose: {merged['purpose']}",
         f"Test fingerprints: {merged['test_fingerprints']}",
         "Brier gains: positive means improvement. CI resamples seeds and context groups.",

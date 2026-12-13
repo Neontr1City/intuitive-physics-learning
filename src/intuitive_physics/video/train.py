@@ -1,18 +1,13 @@
-"""Run from the repository root with src on PYTHONPATH or after installation."""
-
-import argparse
-from concurrent.futures import ProcessPoolExecutor
-from pathlib import Path
+"""Two-surface adaptation with the same state updates as the analytic task."""
 
 import numpy as np
 import torch
-from fit import fit
-from scenes import STEPS, tests, training
 from torch import nn
 
-from intuitive_physics.models.learner import Learner
+from ..models.learner import Learner
+from .fit import fit
+from .scenes import STEPS, tests, training
 
-DEST = Path("runs/video")
 MODES = (
     "gru",
     "half_node",
@@ -66,22 +61,13 @@ def evaluate(model, cases, cuts, diagnostic):
     return out
 
 
-def worker(seed):
+def worker(seed, modes, dest):
     torch.set_num_threads(1)
     cases = tests(2400, 16001)
     train = training(seed)
-    for mode in MODES:
+    for mode in modes:
         torch.manual_seed(seed)
         model = fit(seed, train, VideoMemory(mode))
         result = evaluate(model, *cases)
-        np.savez_compressed(DEST / f"{mode}_{seed}.npz", **result)
+        np.savez_compressed(dest / f"{mode}_{seed}.npz", **result)
         print(mode, seed, flush=True)
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--jobs", type=int, default=1)
-    args = parser.parse_args()
-    DEST.mkdir(exist_ok=True, parents=True)
-    with ProcessPoolExecutor(max_workers=args.jobs) as pool:
-        list(pool.map(worker, range(1, 6)))
