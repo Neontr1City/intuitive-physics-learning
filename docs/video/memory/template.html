@@ -1,0 +1,27 @@
+<!DOCTYPE html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>记忆与物理预测</title>
+<style>body{max-width:930px;margin:4% auto;padding:0 22px 40px;font:16px/1.7 "Microsoft YaHei",sans-serif;color:#172331}h1{font-size:clamp(24px,4vw,38px);line-height:1.35}h2{margin:32px 0 8px;font-size:21px}p,small{color:#465569}select{font:inherit;border:1px solid #8798a5;border-radius:4px;background:white;padding:4px 8px;margin:6px 20px 6px 5px}header{border-top:5px solid #145f5a;padding-top:15px}table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}td,th{padding:9px 4px;text-align:right;border-bottom:1px solid #d3d9e0}th:first-child,td:first-child{text-align:left}th{font-size:14px;color:#445467}tr.pick{background:#e3f4ed}strong{color:#095b53}.controls{padding:9px 0;border-top:1px solid #bdcaca;border-bottom:1px solid #bdcaca}a{color:#145f5a}summary{cursor:pointer}#plot{overflow:auto} @media(max-width:600px){td,th{font-size:12px}select{display:block}} </style>
+<header><small>认知推理　/　直觉物理实验　/　5 个随机种子</small><h1>旧桌信息还在，模型会用它吗？</h1>
+<p>看两段旧桌视频，再看若干段中间桌视频，最后预测 B 桌上的小球能否越线。比较两种训练规律，观察记忆里能读出什么，以及它如何影响预测。</p></header>
+<div class="controls"><label>模型<select id="model"><option value="gated_node">门控 NODE</option><option value="gated_euler">门控 Euler</option><option value="node">普通 NODE</option><option value="gru">GRU</option><option value="slots">三槽 GRU</option></select></label><label>间隔<select id="gap"><option>1</option><option selected>3</option><option>5</option><option>8</option><option>12</option></select> 段</label></div>
+<p id="warn"></p><h2>01　能读出的信息与实际预测</h2><p id="lead"></p><div id="main"></div><small>旧桌解码率是从记忆中辨别摩擦类别的准确率。两种预测条件分别为重遇和初见 B 桌，差值为重遇减初见。差值较大可能来自初见时表现变差。</small>
+<h2>02　同一解码器能沿用多久？</h2><label>训练规律<select id="arm"><option value="return">总回原桌</option><option value="novel">总换新桌</option></select></label>
+<p>在第二批独立场景中比较最初的解码器和各时点重新拟合的解码器。灰色虚线表示随机水平 33.3%。</p><div id="plot"></div><div id="transfer"></div>
+<section id="gating"><h2>03　什么时候冻结门控影响最大？</h2><p>每次只在指定阶段把门值固定为训练集均值。模型权重始终不变。</p><div id="phase"></div></section>
+<h2>数据说明</h2><p>每批用 1,000 个模板拟合探针，另用 1,400 个模板评估。解码时独立组合旧桌和中间桌类别。预测时对比最初两段不同、其余画面和问题相同的序列，只计 B、C 答案不同的题。间隔超过 3 段时，完整序列超过训练长度。</p>
+<script>
+const D=__DATA__,get=id=>document.getElementById(id),pct=x=>(100*x).toFixed(2)+'%',pp=x=>(100*x).toFixed(2)+' 个百分点';
+function tbl(id,labels,rows,sel=-1){get(id).innerHTML='<table><thead><tr>'+labels.map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.map((row,i)=>'<tr class="'+(sel===i?'pick':'')+'">'+row.map(t=>'<td>'+t+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+function render(){const m=get('model').value,g=+get('gap').value,a=get('arm').value;
+const row=(arm=a,phase='intact',step=g)=>D.find(r=>r.model===m&&r.training===arm&&r.phase===phase&&+r.step===step);
+const comp=[row('return'),row('novel')];get('warn').textContent=g>3?'外推条件 · 完整序列有 '+(g+5)+' 段，训练时只有 8 段。':'当前完整序列共 '+(g+5)+' 段。';
+get('lead').innerHTML='两种训练条件下，旧桌解码率相差 <strong>'+pp(Math.abs(comp[0].old-comp[1].old))+'</strong>，旧经验对预测的影响相差 <strong>'+pp(Math.abs(comp[0].gap-comp[1].gap))+'</strong>。';
+const head=['训练规律','旧桌解码率','重遇 B','初见 B','准确率差'],cells=(r,name)=>[name,pct(r.old),pct(r.back),pct(r.new),pp(r.gap)];
+tbl('main',head,comp.map((r,i)=>cells(r,['总回原桌','总换新桌'][i])));
+let gaps=[0,1,3,5,8,12],rs=gaps.map(t=>row(a,'cross',t));let x=i=>65+gaps[i]*54,y=v=>204-430*(v-.25);
+let svg='<svg role="img" aria-label="不同间隔下旧桌类别解码准确率" width="100%" viewBox="0 0 780 245" style="min-width:470px;font-size:14px"><text x="60" y="20" fill="#096c60">● 重新拟合</text><text x="200" y="20" fill="#ad4f12">● 固定初始解码器</text>';
+for(let v of [.3,1/3,.4,.5,.6])svg+='<path d="M55 '+y(v)+' H735" stroke="'+(v===1/3?'#777':'#d9e3e3')+'" stroke-dasharray="4 4"/>'+(v===1/3?'':'<text x="9" y="'+(y(v)+4)+'">'+Math.round(v*100)+'%</text>');
+gaps.forEach((t,i)=>svg+='<text text-anchor="middle" x="'+x(i)+'" y="227">'+t+' 段</text>');
+for(let [k,c] of [['refit','#096c60'],['fixed','#ad4f12']]){svg+='<polyline stroke-width="3" fill="none" stroke="'+c+'" points="'+rs.map((r,i)=>x(i)+','+y(r[k])).join(' ')+'"/>';rs.forEach((r,i)=>svg+='<circle fill="'+c+'" cx="'+x(i)+'" cy="'+y(r[k])+'" r="'+(g===gaps[i]?7:4)+'"><title>'+pct(r[k])+'</title></circle>')}
+get('plot').innerHTML=svg+'</svg>';tbl('transfer',['间隔','重新拟合','固定初始解码器','乱序标签对照'],rs.map((r,i)=>[gaps[i]+' 段',pct(r.refit),pct(r.fixed),pct(r.permuted)]),gaps.indexOf(g));
+get('gating').hidden=!m.startsWith('gated');if(!get('gating').hidden)tbl('phase',['冻结阶段',...head.slice(1)],['intact','write','delay','read','all'].map((p,i)=>cells(row(a,p),['不冻结','最初两段','间隔期','最后三段','全程'][i])));}
+document.querySelectorAll('select').forEach(s=>s.onchange=render);render();</script></html>
