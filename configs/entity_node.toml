@@ -1,0 +1,19 @@
+# Does explicit grouping help WITHIN the NODE family, when the total
+# recurrent state is still 24 numbers? Matched seeds, data, loss and budget.
+# Compare to shared NODE, self with mixture frozen, and sum pooling.
+# Primary: both minority directions and lower paired Brier than shared NODE
+# and frozen weight on two independent sets. Include simultaneous factors.
+seeds = [61,62,63,64,65]
+models = ["entity_node"]
+priors = [0.1,0.9]
+steps = 4000
+batch = 192
+lr = 0.003
+length = 9
+bank = 988001
+bank_size = 8192
+test = [989061,989062]
+natural = [989071,989072]
+pairs = 1536
+queries = 12
+bootstrap = 4000
