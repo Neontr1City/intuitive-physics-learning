@@ -1,0 +1,14 @@
+# Explaining the failed prior reversal. Same nine clips and questions per
+# order. Positive = transfer favors the true MINORITY cause. Compare the same
+# anchor in position 1 vs 9, then hold it at position 5 and change when the
+# other two objects first cross surfaces. Test chamber has no state clamps.
+# Include finite-sample Bayes at prior .1/.9 and a fixed mixture.
+# Primary: paired order effect (balanced halves minus delayed crossing at
+# position 5) and minority preference, both groups and both new sets.
+# Exploratory intervention: randomize training order vs matched counterfactual
+# pairs only if the effect survives. No claims of human transfer.
+test = [989031,989032]
+pairs = 1536
+queries = 12
+bootstrap = 4000
+bank_size = 8192
