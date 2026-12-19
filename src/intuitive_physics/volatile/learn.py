@@ -34,14 +34,16 @@ class Gain(nn.Module):
             raise ValueError(kind)
         self.readout = nn.Linear(size, 1)
 
-    def forward(self, x, context, *, errors=False):
+    def forward(self, x, context, *, errors=False, clamp_from=None):
         # errors=True replays *observed* prediction errors for one-step behavioral forecasts.
         u = torch.zeros_like(context)
         state = x.new_zeros((len(x), self.readout.in_features))
         if self.blind:
             context = torch.zeros_like(context)
         estimates, gains = [], []
-        for obs in x.unbind(1):
+        for t, obs in enumerate(x.unbind(1)):
+            if clamp_from is not None and t >= clamp_from:
+                u = torch.zeros_like(context)
             error = obs if errors else obs - u
             feature = self.encoder(torch.stack([error.abs() / 3, context], 1))
             state = feature if self.cell is None else self.cell(state, feature)
@@ -58,6 +60,7 @@ def train(seed, cfg, root):
     for name in cfg["models"]:
         torch.manual_seed(seed)
         rng = np.random.default_rng(seed + 10000)
+        cues = np.random.default_rng(seed + 50000)
         model = Gain(name)
         opt = torch.optim.Adam(model.parameters(), lr=cfg["lr"])
         losses = []
@@ -74,6 +77,8 @@ def train(seed, cfg, root):
                 torch.as_tensor(a, dtype=torch.float32)
                 for a in (batch.x, batch.z, batch.context)
             ]
+            if "mislabel" in cfg:
+                c[cues.random(len(c)) < cfg["mislabel"]] *= -1
             pred, _ = model(x, c)
             loss = (pred - z).square().mean()
             opt.zero_grad(set_to_none=True)

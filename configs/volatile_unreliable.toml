@@ -1,0 +1,13 @@
+# Same paired batches and initialization as volatile.toml. One noisy cue per sequence.
+seeds = [11,12,13,14,15]
+models = ["gru","gated_node","mlp"]
+steps = 1600
+batch = 128
+length = 24
+lr = 0.003
+hazard = 0.14
+drift = 0.72
+shift = 321006
+pairs = 2048
+bootstrap = 4000
+mislabel = 0.15
