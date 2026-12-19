@@ -1,0 +1,24 @@
+# Generalization of evidence. No surface/object relevance labels or hand-coded
+# routing. Independently shuffle the 3 object and 3 surface names every episode.
+# Primary: gated NODE, crossed histories, held-out collision pairs.
+# For an identical ±5 anchor counterfactual, average P(cross|-5) - P(cross|+5)
+# over all questions. Compare same-table vs same-object transfer within each
+# context. Both signed preferences and the interaction must have positive
+# lower 95% paired bounds on BOTH new sets. Unrelated shift equivalence ±.02.
+# Check Brier versus context-blind pooling and a generative observer. Include
+# randomized evidence order, new mass ratio, noisy and mixed-cause tests.
+# Prespecified settings. CPU, 5 paired seeds per architecture, last step.
+seeds = [61,62,63,64,65]
+models = ["node","gru","euler"]
+steps = 4000
+batch = 192
+lr = 0.003
+length = 9
+bank = 988001
+bank_size = 8192
+validation = 988002
+test = [988011,988012]
+natural = [988021,988022]
+pairs = 1536
+queries = 12
+bootstrap = 4000
