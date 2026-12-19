@@ -1,0 +1,20 @@
+# Exploratory. Fix these splits and objectives before scores.
+# Primary: all-step next-slide MSE, both new sets. Positive = paired 95% lower
+# bound above zero against tuned fixed rate. Retain stronger filters and failures.
+# Secondary: latent MSE, held-out collision transfer, signed-history and reset probes.
+# Human data were inspected before. Person MAE on blocks 3-4 vs old bins
+# and equally personalized current-only control. No causal human claims.
+seeds = [31,32,33,34,35]
+models = ["instant","window","gru","node"]
+steps = 1400
+batch = 128
+length = 32
+lr = 0.003
+hazard = 0.14
+drift = 0.72
+turn = 0.025
+validation = 678001
+test = 678002
+replicate = 678003
+pairs = 1536
+bootstrap = 4000
