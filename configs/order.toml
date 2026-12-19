@@ -5,8 +5,7 @@
 # Include finite-sample Bayes at prior .1/.9 and a fixed mixture.
 # Primary: paired order effect (balanced halves minus delayed crossing at
 # position 5) and minority preference, both groups and both new sets.
-# Exploratory intervention: randomize training order vs matched counterfactual
-# pairs only if the effect survives. No claims of human transfer.
+# No claims of human transfer.
 test = [989031,989032]
 pairs = 1536
 queries = 12

@@ -1,0 +1,22 @@
+# Follow-up after failure of prior reversal. Same training data, batches,
+# seed list, budget and labels as revision. Change memory organization.
+# Compare to shared-state NODE and the same grouped model without adaptive
+# weighting. No latent labels, formula or correction using test scores.
+# Primary: on both delayed minority causes, BOTH unseen sets, revised
+# preference >0 and Brier gains over BOTH controls, paired 95% lower >0.
+# Check bias before evidence, costs in majority cases, fixed 50:50 control,
+# unrelated effects, simultaneous causes, and unseen identity counts.
+seeds = [61,62,63,64,65]
+models = ["grouped","static"]
+priors = [0.1,0.9]
+steps = 4000
+batch = 192
+lr = 0.003
+length = 9
+bank = 988001
+bank_size = 8192
+test = [989041,989042]
+natural = [989051,989052]
+pairs = 1536
+queries = 12
+bootstrap = 4000
