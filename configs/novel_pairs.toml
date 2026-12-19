@@ -1,0 +1,14 @@
+# Final audit. Uniformly sample episodes before checking pair novelty.
+# Condition only on identity masks, never on answers, confidence or errors.
+# Score each template equally. All nine identities-by-identities crossings
+# are queried with the same launch conditions. New seed per test pool.
+# Primary: on absent combinations whose identities were individually seen,
+# Brier improvement over shared NODE and over the same network frozen 50:50,
+# both priors and both batches. Report competing consistency heuristic.
+# No tuning. Compare rank-invariant group consistency then use identical
+# neural readout. Secondary: unseen individual, repeated, mixed causes.
+test = [989081,989082]
+pairs = 2048
+queries = 4
+bootstrap = 4000
+bank_size = 8192
