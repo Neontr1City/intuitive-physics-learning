@@ -1,0 +1,20 @@
+# Follow-up on the observed reversal. Only turn probability differs in training.
+# Predict the network trained at 12% gains relative to the 2.5% network
+# as test turnover rises. Compare both at 2.5% and 12% on each fresh sample.
+seeds = [31,32,33,34,35]
+models = ["instant","window","gru","node"]
+steps = 1400
+batch = 128
+length = 32
+lr = 0.003
+hazard = 0.14
+drift = 0.72
+turn = 0.12
+validation = 678001
+test = 678002
+replicate = 678003
+pairs = 1536
+bootstrap = 4000
+sweep_seeds = [678010,678011]
+rates = [0.0,0.01,0.025,0.05,0.08,0.12,0.18,0.25]
+sweep_pairs = 1024

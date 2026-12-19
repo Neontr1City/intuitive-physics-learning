@@ -33,7 +33,7 @@ class Predictor(nn.Module):
             raise ValueError(kind)
         self.out = nn.Linear(size, 1)
 
-    def forward(self, x, reset=False):
+    def forward(self, x, reset=False, *, clamp_from=None, retention=1.0):
         # Location readout is a convex update. Gain has reflection symmetry.
         u = x.new_zeros(len(x))
         h = x.new_zeros(len(x), self.out.in_features)
@@ -41,6 +41,9 @@ class Predictor(nn.Module):
         values = []
         gains = []
         for i, obs in enumerate(x.unbind(1)):
+            # Probe only. Keep memory, but force the public estimate to zero.
+            if clamp_from is not None and i >= clamp_from:
+                u = torch.zeros_like(u)
             e = obs - u
             seen = torch.full_like(e, float(i == 0))
             base = [e.abs(), seen * 3]
@@ -49,7 +52,7 @@ class Predictor(nn.Module):
                 prev = [torch.zeros_like(e)] * 3
             v = self.enc(torch.stack(base + prev, 1) / 3)
             if self.cell is not None:
-                h = self.cell(torch.zeros_like(h) if reset else h, v)
+                h = self.cell(torch.zeros_like(h) if reset else h * retention, v)
                 v = h
             gain = self.out(v).squeeze(-1).sigmoid()
             u = u + gain * e
