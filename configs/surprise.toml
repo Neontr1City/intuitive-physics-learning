@@ -1,0 +1,28 @@
+# Frozen before scoring. One prediction: persistent-looking vs isolated past
+# deviations increase the response to the SAME large slide more after slow
+# training. No resets/clamps. Compare signed responses to +5 and -5, sharing
+# 6 intervening clips. Primary: NODE, repeat on each of two independent sets.
+# Require positive lower paired 95% bound on the interaction on BOTH sets,
+# separately for the frozen forecaster and the new collision learner.
+# Check usefulness on natural streams: train x test rate interaction on
+# all-trial Brier, plus actual response to rare persistent vs exceptional slides.
+# GRU, smaller pulses, delays, shuffled state and ablations are diagnostics.
+# New training: 20 fits on CPU, fixed budget, final checkpoint only.
+seeds = [51,52,53,54,55]
+models = ["node","gru"]
+rates = [0.025,0.12]
+hazard = 0.14
+drift = 0.72
+steps = 1500
+batch = 128
+length = 32
+lr = 0.003
+bank = 987001
+bank_size = 4096
+probe = [987011,987012]
+test = [987021,987022]
+pairs = 1536
+queries = 16
+bootstrap = 4000
+delays = [3,6,12]
+pulses = [1,5]
