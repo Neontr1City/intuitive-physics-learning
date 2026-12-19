@@ -11,6 +11,7 @@ class Stream:
     z: np.ndarray
     cp: np.ndarray
     rare: np.ndarray
+    shown: np.ndarray
 
 
 def stream(rng, n, steps, cfg, *, sigma=1.0, fast=False, video=False):
@@ -38,4 +39,4 @@ def stream(rng, n, steps, cfg, *, sigma=1.0, fast=False, video=False):
         if fast
         else slides(rng, shown, sigma, video)
     )
-    return Stream(x, z, cp, rare)
+    return Stream(x, z, cp, rare, shown)

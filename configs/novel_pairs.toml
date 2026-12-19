@@ -5,7 +5,7 @@
 # Primary: on absent combinations whose identities were individually seen,
 # Brier improvement over shared NODE and over the same network frozen 50:50,
 # both priors and both batches. Report competing consistency heuristic.
-# No tuning. Compare rank-invariant group consistency then use identical
+# No tuning. Compare within-group squared deviations then use identical
 # neural readout. Secondary: unseen individual, repeated, mixed causes.
 test = [989081,989082]
 pairs = 2048
