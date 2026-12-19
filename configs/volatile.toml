@@ -1,0 +1,18 @@
+# Exploration, not a preregistration. Cued: +/-1. Blind: no regime input.
+seeds = [11,12,13,14,15]
+models = ["mlp", "gru", "gated_node", "blind_gru", "blind_gated_node", "blind_mlp"]
+steps = 1600
+batch = 128
+length = 24
+lr = 0.003
+hazard = 0.14
+drift = 0.72
+validation = 321001
+test = 321002
+replicate = 321003
+probe = 321004
+pairs = 2048
+bootstrap = 4000
+# Training target: squared error of the latent surface, all 24 observations.
+# Evaluate all collision thresholds. Check paired gain response and blind history order.
+# Human: conditioned on recorded errors. Fit on blocks 1-2, score 3-4 by participant.
