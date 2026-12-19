@@ -1,0 +1,21 @@
+# Follow-up to crossed generalization. Can disjoint, LATER experience
+# redirect transfer of an earlier event? Train at opposite prior odds.
+# Primary: with a common 5-clip ambiguous prefix, preference for same-surface
+# vs same-object transfer depends on training prior. After 4 disjoint clues
+# each prior group favors the supported dimension in BOTH contexts.
+# Require paired 95% bounds above zero in both samples. Compare a sham suffix
+# with identical motions but no disambiguating pairs. Keep prior errors.
+# Prior groups use the same initialization and the same motion streams.
+seeds = [61,62,63,64,65]
+models = ["node"]
+priors = [0.1,0.9]
+steps = 4000
+batch = 192
+lr = 0.003
+length = 9
+bank = 988001
+bank_size = 8192
+test = [989011,989012]
+pairs = 1536
+queries = 12
+bootstrap = 4000
